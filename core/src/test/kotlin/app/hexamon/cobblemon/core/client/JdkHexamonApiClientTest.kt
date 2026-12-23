@@ -14,6 +14,7 @@ import app.hexamon.cobblemon.core.wire.OpenSessionRequestWire
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -36,13 +37,11 @@ import java.util.zip.GZIPInputStream
 class JdkHexamonApiClientTest {
     private lateinit var server: HttpServer
     private val ioPool = Executors.newFixedThreadPool(2)
-    private var baseOrigin: String = ""
 
     @BeforeEach
     fun setUp() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.executor = ioPool
-        baseOrigin = "http://127.0.0.1:${server.address.port}"
     }
 
     @AfterEach
@@ -67,7 +66,7 @@ class JdkHexamonApiClientTest {
             }
         }
         server.start()
-        val config = ApiConfig(origin = baseOrigin, apiKey = SecretString.of("local-only"), requestTimeoutMs = 1_000)
+        val config = server.loopbackConfig(ApiConfig(apiKey = SecretString.of("local-only"), requestTimeoutMs = 1_000))
         val client = JdkHexamonApiClient(config, "timeout-test", ioPool)
         try {
             val result =
@@ -81,6 +80,34 @@ class JdkHexamonApiClientTest {
             assertTrue(error.cause is TimeoutException || error.cause is java.net.http.HttpTimeoutException)
         } finally {
             release.countDown()
+            client.shutdown()
+        }
+    }
+
+    @Test
+    fun `the client never follows a redirect with the server key`() {
+        val followed = AtomicBoolean(false)
+        server.createContext("/v1/battle/sessions") { exchange ->
+            exchange.use {
+                it.requestBody.readAllBytes()
+                it.responseHeaders.add("Location", "/another-service")
+                it.sendResponseHeaders(307, -1)
+            }
+        }
+        server.createContext("/another-service") { exchange ->
+            followed.set(true)
+            exchange.use { it.sendResponseHeaders(401, -1) }
+        }
+        server.start()
+
+        val config = server.loopbackConfig(ApiConfig(apiKey = SecretString.of("local-only")))
+        val client = JdkHexamonApiClient(config, "redirect-test", ioPool)
+        try {
+            val response = client.openSession(OpenSessionRequestWire("base", "gen9doublesou", Side.P2))
+            val error = assertThrows(ExecutionException::class.java) { response.get(5, TimeUnit.SECONDS) }
+            assertEquals(307, (error.cause as HexamonApiException).problem.httpStatus)
+            assertFalse(followed.get())
+        } finally {
             client.shutdown()
         }
     }
@@ -198,12 +225,7 @@ class JdkHexamonApiClientTest {
 
         val client =
             JdkHexamonApiClient(
-                config =
-                    ApiConfig(
-                        origin = baseOrigin,
-                        apiKey = SecretString.of("hxm_live_test_secret"),
-                        compressRequests = true
-                    ),
+                config = server.loopbackConfig(ApiConfig(apiKey = SecretString.of("hxm_live_test_secret"))),
                 userAgent = "hexamon-cobblemon-test/0.1",
                 ioExecutor = ioPool
             )
@@ -265,7 +287,7 @@ class JdkHexamonApiClientTest {
 
         val client =
             JdkHexamonApiClient(
-                config = ApiConfig(origin = baseOrigin, apiKey = SecretString.of("hxm_live_test_secret")),
+                config = server.loopbackConfig(ApiConfig(apiKey = SecretString.of("hxm_live_test_secret"))),
                 userAgent = "hexamon-cobblemon-test/0.1",
                 ioExecutor = ioPool
             )

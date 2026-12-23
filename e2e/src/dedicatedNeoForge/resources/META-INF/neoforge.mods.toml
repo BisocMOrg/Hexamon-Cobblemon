@@ -8,6 +8,9 @@ version="1.0.0"
 displayName="Hexamon dedicated server tests"
 description="Exercises trainer commands through an isolated dedicated server console."
 
+[[mixins]]
+config="mixins.hexamon-fixture.json"
+
 [[dependencies.hexamon_dedicated_test]]
 modId="hexamon_cobblemon"
 type="required"

@@ -106,7 +106,7 @@ object HexamonCobblemon {
                 "Hexamon for Cobblemon v{} initialized on {} (origin={})",
                 platform.modVersion(),
                 platform.loaderName,
-                runtime.services.config.api.displayOrigin
+                runtime.services.config.api.origin
             )
         } catch (failure: Throwable) {
             releaseResources(Duration.ZERO)
@@ -197,7 +197,7 @@ object HexamonCobblemon {
         return HexamonStatusSummary(
             modVersion = platform.modVersion(),
             loaderName = platform.loaderName,
-            origin = rt.config.api.displayOrigin,
+            origin = rt.config.api.origin,
             apiKeyConfigured =
                 rt.config.api.apiKey
                     .isNotEmpty(),

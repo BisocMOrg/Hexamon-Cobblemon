@@ -55,6 +55,7 @@ gradle.projectsEvaluated {
         server.property('hexamon.dedicatedRun', runId)
 
         def compiled = platform.tasks.register('compileDedicatedTests', JavaCompile) {
+            source(new File(testRoot, 'src/shared/java'))
             source(new File(testRoot, 'src/dedicated/java'), new File(sources, 'java'))
             classpath = platform.sourceSets.main.compileClasspath
             destinationDirectory.set(platform.layout.buildDirectory.dir('classes/dedicatedTests'))
@@ -63,6 +64,7 @@ gradle.projectsEvaluated {
         }
         def testMod = platform.tasks.register('dedicatedTestMod', Jar) {
             from(compiled.flatMap { it.destinationDirectory })
+            from(new File(testRoot, 'src/shared/resources'))
             from(new File(sources, 'resources'))
             destinationDirectory.set(new File(game, 'mods'))
             archiveFileName.set('hexamon-dedicated-test.jar')
@@ -110,9 +112,7 @@ gradle.projectsEvaluated {
                 }
                 prepareDedicatedServer(game, loader == 'fabric' ? suppliedEula : null)
                 fixture = rootProject.ext.createHexamonTestFixture.call(game)
-                fixture.checkCatalog()
-                runner.environment('HEXAMON_ORIGIN', fixture.origin)
-                runner.environment('HEXAMON_API_KEY', '')
+                fixture.attachTo(runner, '')
                 logger.lifecycle("Testing $loader dedicated console in $game")
             }
             doLast {

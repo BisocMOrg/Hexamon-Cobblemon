@@ -14,17 +14,6 @@ import java.nio.file.Path
 
 class ConfigLoaderTest {
     @Test
-    fun `displayed origin omits credentials path query and fragment without changing the request URL`() {
-        val url = "https://user:private@example.org:8443/private?key=secret#fragment"
-        val api = ApiConfig(origin = url)
-        assertEquals("https://example.org:8443", api.displayOrigin)
-        assertEquals(url, api.normalizedOrigin)
-        assertEquals("http://[::1]:8080", ApiConfig(origin = "http://[::1]:8080/").displayOrigin)
-        val invalid = ApiConfig(origin = "https://example.org/bad secret").validateOriginPolicy()
-        assertFalse((invalid as OriginPolicyResult.Invalid).reason.contains("secret"))
-    }
-
-    @Test
     fun `creates default template and parses commented JSONC with missing key warning`(
         @TempDir dir: Path
     ) {
@@ -33,7 +22,10 @@ class ConfigLoaderTest {
 
         assertTrue(loaded.createdDefaultFile)
         assertTrue(Files.exists(path))
-        assertEquals("https://hexamon.app", loaded.config.api.normalizedOrigin)
+        val template = Files.readString(path)
+        assertFalse(template.contains("origin"))
+        assertFalse(template.contains("allow_insecure_http"))
+        assertEquals("https://hexamon.app", loaded.config.api.origin)
         assertTrue(
             loaded.config.api.apiKey
                 .isEmpty()
@@ -44,58 +36,42 @@ class ConfigLoaderTest {
     }
 
     @Test
-    fun `environment variables override file origin and api key`(
+    fun `legacy endpoint settings cannot redirect requests on startup or reload`(
         @TempDir dir: Path
     ) {
         val path = dir.resolve(ConfigLoader.CONFIG_FILE_NAME)
-        ConfigLoader.loadOrCreate(path, env = emptyMap())
+        Files.writeString(
+            path,
+            """{"api": {"origin": "http://127.0.0.1:8080", "allow_insecure_http": true, "request_timeout_ms": 900}}"""
+        )
+        val startup = ConfigLoader.loadOrCreate(path, env = emptyMap())
+        assertEquals("https://hexamon.app", startup.config.api.origin)
+        assertEquals(900L, startup.config.api.requestTimeoutMs)
 
-        val loaded =
-            ConfigLoader.loadOrCreate(
-                path,
-                env =
-                    mapOf(
-                        HexamonConfig.ENV_ORIGIN to "http://127.0.0.1:8080/",
-                        HexamonConfig.ENV_API_KEY to "hxm_live_abc_secret123"
-                    )
-            )
-
-        assertFalse(loaded.createdDefaultFile)
-        assertEquals("http://127.0.0.1:8080", loaded.config.api.normalizedOrigin)
-        assertEquals(
-            "hxm_live_abc_secret123",
-            loaded.config.api.apiKey
-                .exposeForAuthHeader()
-        )
-        assertEquals(
-            SecretString.REDACTED,
-            loaded.config.api.apiKey
-                .toString()
-        )
-        assertFalse(
-            loaded.config.api.apiKey
-                .toString()
-                .contains("secret123")
-        )
-        assertTrue(loaded.warnings.isEmpty())
+        Files.writeString(path, """{"api": {"origin": "https://example.org"}}""")
+        val reload = ConfigLoader.loadOrCreate(path, env = mapOf("HEXAMON_ORIGIN" to "https://example.net"))
+        assertEquals("https://hexamon.app", reload.config.api.origin)
     }
 
     @Test
-    fun `refuses plain http for non-loopback host unless allow_insecure_http is true`() {
-        val raw = """{"schema_version": 1, "api": {"origin": "http://api.example.com"}}"""
-        assertThrows(ConfigValidationException::class.java) {
-            ConfigLoader.parseJsonc(raw)
-        }
+    fun `the environment key takes precedence without changing the destination or the file`(
+        @TempDir dir: Path
+    ) {
+        val path = dir.resolve(ConfigLoader.CONFIG_FILE_NAME)
+        val file = """{"api": {"api_key": "hxm_live_file"}}"""
+        Files.writeString(path, file)
+        val env = mapOf("HEXAMON_ORIGIN" to "http://localhost", HexamonConfig.ENV_API_KEY to "hxm_live_env")
+        val loaded = ConfigLoader.loadOrCreate(path, env)
+        val api = loaded.config.api
 
-        val allowed =
-            """
-            {
-              "schema_version": 1,
-              "api": {"origin": "http://api.example.com", "allow_insecure_http": true, "api_key": "hxm_live_k_s"}
-            }
-            """.trimIndent()
-        val loaded = ConfigLoader.parseJsonc(allowed)
-        assertTrue(loaded.warnings.any { it.contains("allow_insecure_http") })
+        assertFalse(loaded.createdDefaultFile)
+        assertEquals("https://hexamon.app", api.origin)
+        assertEquals(SecretString.of("hxm_live_env"), api.apiKey)
+        assertEquals(SecretString.REDACTED, api.apiKey.toString())
+        assertEquals(file, Files.readString(path))
+        assertTrue(loaded.warnings.isEmpty())
+        val persisted = ConfigLoader.loadOrCreate(path, env = emptyMap())
+        assertEquals(SecretString.of("hxm_live_file"), persisted.config.api.apiKey)
     }
 
     @Test

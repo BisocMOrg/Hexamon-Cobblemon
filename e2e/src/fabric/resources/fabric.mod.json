@@ -4,6 +4,7 @@
   "name": "Hexamon integration tests",
   "version": "1.0.0",
   "environment": "client",
+  "mixins": ["mixins.hexamon-fixture.json"],
   "entrypoints": {
     "client": ["app.hexamon.cobblemon.testmod.FabricTestClient"]
   },

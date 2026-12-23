@@ -77,7 +77,16 @@ tasks.register<Sync>("stageRelease") {
                 check(content("hexamon/vgc.json.gz").isNotEmpty())
                 check(content("hexamon/NOTICE.txt").isNotEmpty())
                 check(jar.getEntry("eula.txt") == null && jar.getEntry("hexamon_cobblemon.json") == null)
-                check(jar.getEntry("app/hexamon/cobblemon/e2e/TrainerClientTest.class") == null)
+                val fixtureMixin = "mixins.hexamon-fixture.json"
+                check(fixtureMixin !in descriptor && jar.getEntry(fixtureMixin) == null)
+                val root = "app/hexamon/cobblemon/"
+                val testPackages = listOf("e2e", "testmod").map { "$root$it/" }
+                jar.entries().asSequence().forEach { entry ->
+                    check(testPackages.none { entry.name.startsWith(it) }) { "Test code in ${file.name}: ${entry.name}" }
+                }
+                val config = content("${root}core/config/ConfigLoader.class").decodeToString()
+                check("HEXAMON_ORIGIN" !in config && "allow_insecure_http" !in config)
+                check("https://hexamon.app" in content("${root}core/config/ApiConfig.class").decodeToString())
             }
         }
     }

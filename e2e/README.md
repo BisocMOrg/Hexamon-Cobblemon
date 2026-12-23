@@ -8,6 +8,8 @@ Run from the repository root with a Java 21 JDK. The client tests need a graphic
 
 On Linux and macOS, use `bash gradlew` in place of `.\gradlew.bat`. The local suite uses a loopback HTTP service and disposable worlds. It never needs a live key or spends Hexamon credits. Use `--continue` to collect failures across both loaders. Once dependencies are cached, the local suite also works with `--offline`.
 
+Gradle starts a separate HTTP service for each game and passes its port to the test mod. A required [Mixin](src/shared/java/app/hexamon/cobblemon/e2e/mixin/FixtureOriginMixin.java) in that mod directs requests to `127.0.0.1` before the first catalog fetch. The client tests use a dummy key. Both clients and dedicated servers check the address and credentials at startup and after reload. The release JARs contain no fixture or endpoint override.
+
 ## Dedicated servers
 
 NeoForge's dedicated development server runs as part of `releaseCheck`. Fabric requires an accepted [Minecraft EULA](https://aka.ms/MinecraftEULA). If you have accepted it, place your accepted `eula.txt` in this directory or supply `-PdedicatedEulaFile=/absolute/path/to/eula.txt`. The local file is ignored by Git. The test copies the supplied file into a new server directory.

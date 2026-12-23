@@ -1,9 +1,6 @@
 package app.hexamon.cobblemon.e2e;
 
-import app.hexamon.cobblemon.common.HexamonCobblemon;
 import app.hexamon.cobblemon.common.client.TrainerScreen;
-import app.hexamon.cobblemon.core.config.ApiConfig;
-import app.hexamon.cobblemon.core.domain.SecretString;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -25,7 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -38,7 +34,7 @@ import java.util.function.BooleanSupplier;
 /** If a step is waiting on the server, the client keeps rendering and tries again on the next tick. */
 public final class TrainerClientTest {
     private static final Logger LOG = LoggerFactory.getLogger(TrainerClientTest.class);
-    private static final String TEST_KEY = "hxm_test_e2e";
+    static final String TEST_KEY = "hxm_test_e2e";
     private static final int TIMEOUT_SECONDS = 30;
     private final String worldName = "HexamonTest-" + UUID.randomUUID();
     private final Deque<Step> remaining = new ArrayDeque<>();
@@ -97,15 +93,7 @@ public final class TrainerClientTest {
                 check(existing.findAny().isEmpty(), "The test requires an empty saves directory");
             }
         }
-        var api = HexamonCobblemon.INSTANCE.currentConfig().getApi();
-        String origin = System.getenv("HEXAMON_ORIGIN");
-        check(origin != null && origin.equals(api.getNormalizedOrigin()), "Test origin not applied");
-        var uri = URI.create(origin);
-        check(uri.getHost() != null && ApiConfig.Companion.isLoopbackHost(uri.getHost())
-            && "http".equals(uri.getScheme()) && uri.getPort() > 0 && uri.getUserInfo() == null,
-            "Expected an HTTP fixture on the loopback interface");
-        check(TEST_KEY.equals(System.getenv("HEXAMON_API_KEY"))
-            && SecretString.Companion.of(TEST_KEY).equals(api.getApiKey()), "Expected only the test API key");
+        FixtureEndpoint.verify(TEST_KEY);
         screenshots = Files.createDirectories(directory.resolve("screenshots"));
         check(screenshots.toRealPath().equals(screenshots), "Unexpected screenshot directory");
     }

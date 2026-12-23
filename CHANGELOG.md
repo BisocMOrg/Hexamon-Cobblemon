@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The mod now connects only to `https://hexamon.app`. Older endpoint and insecure HTTP settings are ignored. Existing API keys and trainer bindings carry over.
+
 ## 0.2.0
 
 ### Trainer management

@@ -85,6 +85,7 @@ final class TrainerScenarios {
         test.server("Capture disabled", p -> !HexamonCobblemon.INSTANCE.statusSummary().getCaptureEnabled());
         feedback("reload", "Config reloaded");
         test.server("Load test catalog", p -> {
+            FixtureEndpoint.verify(TrainerClientTest.TEST_KEY);
             var cache = HexamonCobblemon.INSTANCE.catalogCache();
             check(cache.lastError() == null, "Catalog request failed");
             if (!cache.isPopulated()) return false;

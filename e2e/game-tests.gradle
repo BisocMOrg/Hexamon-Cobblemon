@@ -28,15 +28,17 @@ class BattleFixture implements Closeable {
         http.start()
     }
 
-    String getOrigin() { "http://127.0.0.1:${http.address.port}" }
-
-    void checkCatalog() {
+    void attachTo(JavaExec runner, String key) {
+        int port = http.address.port
         try {
-            def inventory = json.fromJson(URI.create(origin + '/v1/models').toURL().getText('UTF-8'), Map)
+            def url = URI.create("http://127.0.0.1:$port/v1/models").toURL()
+            def inventory = json.fromJson(url.getText('UTF-8'), Map)
             assert inventory.models.size() == catalog.models.size()
         } catch (Exception failure) {
             throw new GradleException("Test service could not serve its catalog: $errors", failure)
         }
+        runner.systemProperty('hexamon.fixturePort', port)
+        runner.environment('HEXAMON_API_KEY', key)
     }
 
     private void serve(HttpExchange exchange) {
@@ -189,6 +191,7 @@ gradle.projectsEvaluated {
         client.programArgs('--width', '1440', '--height', '900')
 
         def compileTests = platform.tasks.register('compileGameTests', JavaCompile) {
+            source(new File(testRoot, 'src/shared/java'))
             source(new File(testRoot, 'src/client/java'), new File(testRoot, "src/$loader/java"))
             classpath = platform.sourceSets.main.compileClasspath
             destinationDirectory.set(platform.layout.buildDirectory.dir('classes/gameTests'))
@@ -197,6 +200,7 @@ gradle.projectsEvaluated {
         }
         def testMod = platform.tasks.register('gameTestMod', Jar) {
             from(compileTests.flatMap { it.destinationDirectory })
+            from(new File(testRoot, 'src/shared/resources'))
             from(new File(testRoot, "src/$loader/resources"))
             destinationDirectory.set(new File(game, 'mods'))
             archiveFileName.set('hexamon-e2e.jar')
@@ -233,9 +237,7 @@ gradle.projectsEvaluated {
                 }
                 new File(game, 'options.txt').bytes = new File(testRoot, 'options.txt').bytes
                 fixture = new BattleFixture(new File(testRoot, 'catalog.json'), game)
-                fixture.checkCatalog()
-                runner.environment('HEXAMON_ORIGIN', fixture.origin)
-                runner.environment('HEXAMON_API_KEY', BattleFixture.KEY)
+                fixture.attachTo(runner, BattleFixture.KEY)
                 logger.lifecycle("Testing $loader in $game")
             }
             doLast {

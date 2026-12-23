@@ -2,6 +2,7 @@ package app.hexamon.cobblemon.core.e2e
 
 import app.hexamon.cobblemon.core.client.HexamonApiClient
 import app.hexamon.cobblemon.core.client.JdkHexamonApiClient
+import app.hexamon.cobblemon.core.client.loopbackConfig
 import app.hexamon.cobblemon.core.config.ApiConfig
 import app.hexamon.cobblemon.core.domain.SecretString
 import app.hexamon.cobblemon.core.wire.CompletionSessionWire
@@ -94,7 +95,6 @@ internal class LoopbackBattleApi : AutoCloseable {
     private val serverPool = Executors.newSingleThreadExecutor()
     private val clientPool = Executors.newFixedThreadPool(3)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    private val origin = "http://127.0.0.1:${server.address.port}"
 
     init {
         server.executor = serverPool
@@ -112,7 +112,7 @@ internal class LoopbackBattleApi : AutoCloseable {
 
     fun client(key: SecretString = SecretString.of(TEST_KEY)): JdkHexamonApiClient =
         JdkHexamonApiClient(
-            ApiConfig(origin = origin, apiKey = key, requestTimeoutMs = 15_000, compressRequests = true),
+            server.loopbackConfig(ApiConfig(apiKey = key, requestTimeoutMs = 15_000)),
             "hexamon-integration-test",
             clientPool
         )

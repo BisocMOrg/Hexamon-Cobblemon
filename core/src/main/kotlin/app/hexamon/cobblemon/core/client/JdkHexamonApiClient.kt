@@ -1,7 +1,6 @@
 package app.hexamon.cobblemon.core.client
 
 import app.hexamon.cobblemon.core.config.ApiConfig
-import app.hexamon.cobblemon.core.config.OriginPolicyResult
 import app.hexamon.cobblemon.core.domain.FormatInfo
 import app.hexamon.cobblemon.core.domain.ModelInfo
 import app.hexamon.cobblemon.core.wire.CompleteRequestWire
@@ -40,24 +39,15 @@ class JdkHexamonApiClient(
     ioExecutor: Executor,
     private val clock: Clock = Clock.systemUTC()
 ) : HexamonApiClient {
-    private val origin: String = config.normalizedOrigin
     private val requestTimeout: Duration = Duration.ofMillis(config.requestTimeoutMs)
     private val rateLimitRef: AtomicReference<RateLimitSnapshot?> = AtomicReference(null)
-    private val httpClient: HttpClient
-
-    init {
-        when (val policy = config.validateOriginPolicy()) {
-            is OriginPolicyResult.Invalid -> throw IllegalArgumentException(policy.reason)
-            is OriginPolicyResult.Valid -> Unit
-        }
-        httpClient =
-            HttpClient
-                .newBuilder()
-                .connectTimeout(Duration.ofMillis(config.connectTimeoutMs))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .executor(ioExecutor)
-                .build()
-    }
+    private val httpClient: HttpClient =
+        HttpClient
+            .newBuilder()
+            .connectTimeout(Duration.ofMillis(config.connectTimeoutMs))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .executor(ioExecutor)
+            .build()
 
     override fun listModels(): CompletableFuture<List<ModelInfo>> =
         send(method = "GET", path = PATH_MODELS, jsonBody = null, requireApiKey = false)
@@ -109,7 +99,7 @@ class JdkHexamonApiClient(
         val builder =
             HttpRequest
                 .newBuilder()
-                .uri(URI.create("$origin$path"))
+                .uri(URI.create("${config.origin}$path"))
                 .timeout(requestTimeout)
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")

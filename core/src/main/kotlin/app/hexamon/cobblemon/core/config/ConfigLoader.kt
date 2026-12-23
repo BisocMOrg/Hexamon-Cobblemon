@@ -21,7 +21,7 @@ class ConfigValidationException(
     cause: Throwable? = null
 ) : IllegalArgumentException(message, cause)
 
-/** Nonblank HEXAMON_ORIGIN and HEXAMON_API_KEY values override the file without being written back to it. */
+/** HEXAMON_API_KEY takes precedence over the file. The loader never writes the key back to disk. */
 object ConfigLoader {
     const val CONFIG_FILE_NAME: String = "hexamon_cobblemon.json"
 
@@ -89,19 +89,9 @@ object ConfigLoader {
         warnings: MutableList<String>
     ): ApiConfig {
         val base = ApiConfig()
-        val envOrigin = env[HexamonConfig.ENV_ORIGIN]?.trim().orEmpty()
-        val origin =
-            envOrigin.ifEmpty {
-                obj
-                    ?.optionalString("origin")
-                    ?.trim()
-                    .orEmpty()
-                    .ifEmpty { base.origin }
-            }
         val envKey = env[HexamonConfig.ENV_API_KEY]?.trim().orEmpty()
         val rawKey = envKey.ifEmpty { obj?.optionalString("api_key")?.trim().orEmpty() }
         val apiKey = SecretString.of(rawKey)
-        val allowInsecure = obj?.optionalBoolean("allow_insecure_http") ?: base.allowInsecureHttp
         val connectTimeout = obj?.optionalLong("connect_timeout_ms") ?: base.connectTimeoutMs
         val requestTimeout = obj?.optionalLong("request_timeout_ms") ?: base.requestTimeoutMs
         val compressRequests = obj?.optionalBoolean("compress_requests") ?: base.compressRequests
@@ -110,26 +100,6 @@ object ConfigLoader {
         validateRange("api.connect_timeout_ms", connectTimeout, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
         validateRange("api.request_timeout_ms", requestTimeout, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
         validateRange("api.catalog_refresh_seconds", catalogRefresh, MIN_CATALOG_REFRESH_S, 86_400L)
-
-        val apiConfig =
-            ApiConfig(
-                origin = origin,
-                apiKey = apiKey,
-                allowInsecureHttp = allowInsecure,
-                connectTimeoutMs = connectTimeout,
-                requestTimeoutMs = requestTimeout,
-                compressRequests = compressRequests,
-                catalogRefreshSeconds = catalogRefresh
-            )
-
-        when (val policy = apiConfig.validateOriginPolicy()) {
-            is OriginPolicyResult.Invalid -> throw ConfigValidationException(policy.reason)
-            is OriginPolicyResult.Valid ->
-                if (policy.isInsecure) {
-                    warnings +=
-                        "api.allow_insecure_http is enabled for non-loopback origin '${apiConfig.displayOrigin}'"
-                }
-        }
 
         if (apiKey.isEmpty()) {
             warnings +=
@@ -140,7 +110,13 @@ object ConfigLoader {
                 "Configured Hexamon API key does not start with '${SecretString.EXPECTED_API_KEY_PREFIX}'."
         }
 
-        return apiConfig
+        return ApiConfig(
+            apiKey = apiKey,
+            connectTimeoutMs = connectTimeout,
+            requestTimeoutMs = requestTimeout,
+            compressRequests = compressRequests,
+            catalogRefreshSeconds = catalogRefresh
+        )
     }
 
     private fun parseDefaults(obj: JsonObject?): DefaultsConfig {
@@ -303,12 +279,8 @@ object ConfigLoader {
           // Hexamon for Cobblemon configuration (schema v1).
           "schema_version": 1,
           "api": {
-            // Base URL of the Hexamon Web server. Overridden by HEXAMON_ORIGIN env var.
-            "origin": "https://hexamon.app",
             // API key (hxm_live_...). Prefer setting HEXAMON_API_KEY env var instead of storing here.
             "api_key": "",
-            // Permit plain http:// for non-loopback hosts (trusted LAN/dev only).
-            "allow_insecure_http": false,
             "connect_timeout_ms": 2000,
             "request_timeout_ms": 4000,
             "compress_requests": true,

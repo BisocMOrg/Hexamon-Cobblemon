@@ -17,7 +17,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 class BattleRuntimeTest {
-    private val config = HexamonConfig(api = ApiConfig(origin = "http://127.0.0.1:1"))
+    private val config = HexamonConfig()
     private val metrics = SessionMetrics()
 
     @Test
@@ -62,7 +62,7 @@ class BattleRuntimeTest {
     @Test
     fun `invalid replacement settings leave the installed watchdog usable`() {
         BattleRuntime(config, "test", metrics).use { installed ->
-            val invalid = config.copy(api = ApiConfig(origin = "missing-scheme"))
+            val invalid = config.copy(api = ApiConfig(connectTimeoutMs = 0))
             assertThrows(IllegalArgumentException::class.java) { BattleRuntime(invalid, "test", metrics).close() }
             assertFalse(installed.services.scheduler.isShutdown)
             val task = installed.services.scheduler.submit(Callable { true })

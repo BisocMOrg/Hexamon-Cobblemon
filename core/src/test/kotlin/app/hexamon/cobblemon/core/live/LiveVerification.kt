@@ -39,7 +39,7 @@ object LiveVerification {
         require(secret.isNotEmpty()) { "Missing HEXAMON_API_KEY" }
         val pool = Executors.newFixedThreadPool(3)
         try {
-            val config = ApiConfig(origin = "https://hexamon.app", apiKey = secret, requestTimeoutMs = 30_000)
+            val config = ApiConfig(apiKey = secret, requestTimeoutMs = 30_000)
             val client = JdkHexamonApiClient(config, "hexamon-cobblemon/release-check", pool)
             val catalog = CatalogSnapshot(client.listModels().await(), client.listFormats().await(), Instant.now())
             val checks = plan(catalog, args.single())

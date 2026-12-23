@@ -12,7 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -47,6 +46,7 @@ public final class DedicatedTrainerTest {
             if (!waitingForReload) {
                 exerciseConsole(server);
                 command(server, "reload", "Config reloaded");
+                FixtureEndpoint.verify("");
                 waitingForReload = true;
                 return;
             }
@@ -81,11 +81,7 @@ public final class DedicatedTrainerTest {
         var world = server.getWorldPath(LevelResource.ROOT).toRealPath();
         check(world.equals(game.resolve("hexamon-test")), "Wrong world directory");
         check("127.0.0.1".equals(server.getLocalIp()), "Server must bind to IPv4 loopback");
-        var api = HexamonCobblemon.INSTANCE.currentConfig().getApi();
-        URI origin = URI.create(api.getNormalizedOrigin());
-        check("http".equals(origin.getScheme()) && "127.0.0.1".equals(origin.getHost())
-            && origin.getPort() > 0, "Expected only a local catalog service");
-        check(api.getApiKey().isEmpty(), "No credentials allowed in this test");
+        FixtureEndpoint.verify("");
         check(!Files.exists(game.resolve("success.txt")), "Unexpected stale result");
         directory = game;
         started = System.nanoTime();

@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "app.hexamon.cobblemon.e2e.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["FixtureOriginMixin"]
+}

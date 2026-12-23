@@ -41,7 +41,7 @@ Run `/hexamon` to select a model and format. **Auto** requires a single compatib
 
 ## Battle formats
 
-Version 0.2.0 includes team checks for [15 VGC regulations](tools/showdown-revisions.json). The editor also offers compatible doubles formats for the selected model. The [Hexamon catalog](https://hexamon.app/models#formats) covers more formats than this addon currently supports.
+Hexamon includes team checks for [15 VGC regulations](tools/showdown-revisions.json). The editor also offers compatible doubles formats for the selected model. The [Hexamon catalog](https://hexamon.app/models#formats) covers more formats than this addon currently supports.
 
 Hexamon supports closed-sheet doubles with one trainer per side. VGC checks apply to the four participating Pokémon on each side. Singles, incompatible teams, open sheets and ambiguous formats use Cobblemon’s AI. A binding does not change the battle’s rules or select four Pokémon from a larger party.
 
@@ -86,7 +86,7 @@ Permission nodes follow `hexamon.command.<subcommand>` and default to operator l
 
 The server sends the model, format, normalized battle events and NPC decision requests to [Hexamon](https://hexamon.app/). It excludes the opponent’s private updates and replaces supported identifiers with per-battle aliases.
 
-`HEXAMON_ORIGIN` overrides the endpoint. Environment variables take precedence over the configuration file. Never distribute API keys with a modpack.
+The server connects only to `https://hexamon.app`. At startup and on reload it fetches the model and format lists, even without a key. If a key is configured, the server includes it with API requests. `HEXAMON_API_KEY` takes precedence over the key in the configuration file. Never distribute API keys with a modpack.
 
 Transcript capture is off by default. When enabled, it writes to `logs/hexamon_cobblemon/captures/` in the background. Treat these files as sensitive. If storage falls behind, `/hexamon status` reports dropped or failed records.
 
