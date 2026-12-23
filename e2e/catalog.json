@@ -1,0 +1,209 @@
+{
+  "models": [
+    {
+      "id": "almanac-3-glance",
+      "display_name": "Almanac-3 Glance",
+      "descriptor": "Lookahead search",
+      "portrait": "fan",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF",
+        "SEARCH_MODE_FULL"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "almanac-3-reflex",
+      "display_name": "Almanac-3 Reflex",
+      "descriptor": "Single-turn analysis",
+      "portrait": "fold",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "c2",
+      "display_name": "C2",
+      "descriptor": "Type-aware heuristic",
+      "portrait": "focus",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "hexamon-base",
+      "display_name": "Hexamon Base",
+      "descriptor": "Medium reasoning",
+      "portrait": "weave",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "hexamon-max",
+      "display_name": "Hexamon Max",
+      "descriptor": "Maximum reasoning",
+      "portrait": "braid",
+      "status": "MODEL_STATUS_OFFLINE",
+      "tier": "MODEL_TIER_MAX",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "random",
+      "display_name": "Random",
+      "descriptor": "Random attacks",
+      "portrait": "scatter",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "simple-heuristics",
+      "display_name": "Simple Heuristics",
+      "descriptor": "Joint move scoring",
+      "portrait": "tandem",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    },
+    {
+      "id": "uniform",
+      "display_name": "Uniform",
+      "descriptor": "Uniform legal actions",
+      "portrait": "balance",
+      "status": "MODEL_STATUS_AVAILABLE",
+      "tier": "MODEL_TIER_BASELINE",
+      "search_modes": [
+        "SEARCH_MODE_OFF"
+      ],
+      "default_policy": {
+        "greedy": {}
+      }
+    }
+  ],
+  "formats": [
+    {
+      "id": "gen9vgc2025regi",
+      "display_name": "VGC 2025 Regulation I",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9vgc2025regj",
+      "display_name": "VGC 2025 Regulation J",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9vgc2024regh",
+      "display_name": "VGC 2024 Regulation H",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9vgc2024regg",
+      "display_name": "VGC 2024 Regulation G",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9vgc2024regf",
+      "display_name": "VGC 2024 Regulation F",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9championsvgc2026regma",
+      "display_name": "Champions VGC 2026 Regulation M-A",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9championsvgc2026regmb",
+      "display_name": "Champions VGC 2026 Regulation M-B",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen9championsvgc2026regmc",
+      "display_name": "Champions VGC 2026 Regulation M-C",
+      "generation": 9,
+      "bring": 4
+    },
+    {
+      "id": "gen8vgc2022",
+      "display_name": "VGC 2022",
+      "generation": 8,
+      "bring": 4
+    },
+    {
+      "id": "gen8vgc2020",
+      "display_name": "VGC 2020",
+      "generation": 8,
+      "bring": 4
+    },
+    {
+      "id": "gen7vgc2019",
+      "display_name": "VGC 2019",
+      "generation": 7,
+      "bring": 4
+    },
+    {
+      "id": "gen7vgc2018",
+      "display_name": "VGC 2018",
+      "generation": 7,
+      "bring": 4
+    },
+    {
+      "id": "gen6vgc2016",
+      "display_name": "VGC 2016",
+      "generation": 6,
+      "bring": 4
+    },
+    {
+      "id": "gen6vgc2015",
+      "display_name": "VGC 2015",
+      "generation": 6,
+      "bring": 4
+    },
+    {
+      "id": "gen5vgc2013",
+      "display_name": "VGC 2013",
+      "generation": 5,
+      "bring": 4
+    }
+  ]
+}

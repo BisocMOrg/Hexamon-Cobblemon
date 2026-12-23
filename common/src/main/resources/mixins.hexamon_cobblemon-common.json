@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "app.hexamon.cobblemon.common.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AIBattleActorMixin",
+    "NpcPersistenceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

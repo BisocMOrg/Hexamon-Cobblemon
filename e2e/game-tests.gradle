@@ -1,0 +1,286 @@
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import com.google.gson.Gson
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.GZIPInputStream
+
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'com.google.code.gson:gson:2.10.1' }
+}
+
+// Each test client uses a separate loopback service. No account or outside API is involved.
+class BattleFixture implements Closeable {
+    static final String KEY = 'hxm_test_e2e'
+    private final HttpServer http = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+    private final Gson json = new Gson()
+    private final Map catalog
+    private final List<String> errors = new CopyOnWriteArrayList<>()
+    private final File log
+    private int opened, turns, closed
+
+    BattleFixture(File data, File game) {
+        catalog = json.fromJson(data.getText('UTF-8'), Map)
+        catalog.models.each { it.format_ids = catalog.formats*.id }
+        log = new File(game, 'requests.log')
+        http.createContext('/v1/', { exchange -> serve(exchange) } as com.sun.net.httpserver.HttpHandler)
+        http.start()
+    }
+
+    String getOrigin() { "http://127.0.0.1:${http.address.port}" }
+
+    void checkCatalog() {
+        try {
+            def inventory = json.fromJson(URI.create(origin + '/v1/models').toURL().getText('UTF-8'), Map)
+            assert inventory.models.size() == catalog.models.size()
+        } catch (Exception failure) {
+            throw new GradleException("Test service could not serve its catalog: $errors", failure)
+        }
+    }
+
+    private void serve(HttpExchange exchange) {
+        String route = "${exchange.requestMethod} ${exchange.requestURI.path}"
+        int status = 200
+        Map response
+        try {
+            def input = exchange.requestBody
+            if (exchange.requestHeaders.getFirst('Content-Encoding') == 'gzip') input = new GZIPInputStream(input)
+            def body = exchange.requestMethod == 'POST' ? json.fromJson(input.getText('UTF-8'), Map) : [:]
+            if (exchange.requestMethod != 'GET' && exchange.requestHeaders.getFirst('Authorization') != 'Bearer ' + KEY) {
+                throw new IllegalStateException('Missing test authorization')
+            }
+            response = respond(route, body)
+        } catch (Throwable failure) {
+            status = 400
+            errors.add(route + ': ' + failure.message)
+            response = [code:'invalid_argument', title:'Unexpected request']
+        }
+        try {
+            write(exchange, status, json.toJson(response).getBytes('UTF-8'))
+            log.append("$route $status\n", 'UTF-8')
+        } catch (Throwable problem) {
+            errors.add(problem.toString())
+            log.append("HTTP error: ${problem}\n", 'UTF-8')
+        } finally {
+            exchange.close()
+        }
+    }
+
+    @groovy.transform.CompileStatic
+    private static void write(HttpExchange exchange, int status, byte[] bytes) {
+        exchange.getResponseHeaders().set('Content-Type', 'application/json')
+        exchange.sendResponseHeaders(status, (long) bytes.length)
+        exchange.getResponseBody().write(bytes)
+    }
+
+    private Map respond(String route, Map body) {
+        switch (route) {
+            case 'GET /v1/models': return [models:catalog.models]
+            case 'GET /v1/formats': return [formats:catalog.formats]
+            case 'POST /v1/battle/sessions':
+                assert body.model == 'almanac-3-glance'
+                assert body.format == 'gen9vgc2025regi'
+                assert body.search == 'SEARCH_MODE_FULL'
+                assert body.side in ['SIDE_P1','SIDE_P2']
+                assert !body.containsKey('target_elo')
+                assert opened == closed && opened < 3
+                opened++
+                turns = 0
+                return body + [session_id:'game-' + opened, credits_per_decision:8, idle_timeout_seconds:600]
+            case 'POST /v1/battle/completions':
+                assert opened == closed + 1 && body.session_id == 'game-' + opened
+                assert body.sequence == turns + 1
+                assert body.idempotency_key && body.lines
+                def line = body.lines.last()
+                assert line.startsWith('|request|')
+                def request = json.fromJson(line.substring(9), Map)
+                assert request.side.id == 'p2' && request.side.pokemon.size() == 4
+                assert !request.wait
+                turns++
+                boolean swap = request.forceSwitch?.contains(true) ?: false
+                assert swap == (opened == 2 && turns == 2)
+                // In game two, replace both fainted leads, then trigger local fallback on an absent move.
+                String move = opened != 2 ? 'move 1 1, move 1 2' :
+                    (swap ? 'switch 3, switch 4' : (turns == 1 ? 'move 1, move 1' : 'move 2, move 2'))
+                return [id:"decision-$turns".toString(), session_id:body.session_id, sequence:turns,
+                        decision:'DECISION_ACTION', decision_due:true, choice:move, latency_ms:1]
+            case 'DELETE /v1/battle/sessions/game-' + opened:
+                assert turns == (opened == 2 ? 3 : 2)
+                closed++
+                return [:]
+            default: throw new IllegalStateException('Unexpected test route')
+        }
+    }
+
+    void verify() {
+        if (errors) throw new GradleException(errors.join('\n'))
+        if (opened != 3 || closed != 3) {
+            throw new GradleException("Expected a full battle session. Opened $opened, turns $turns, closed $closed")
+        }
+    }
+
+    @Override void close() {
+        http.stop(0)
+    }
+}
+
+def testRoot = file('e2e')
+ext.createHexamonTestFixture = { File game -> new BattleFixture(new File(testRoot, 'catalog.json'), game) }
+def tests = [fabric: 'fabricE2e', neoforge: 'neoForgeE2e']
+def requested = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+def full = requested.contains('fullReleaseCheck')
+def both = requested.contains('releaseCheck') || full
+
+tasks.register('fullReleaseCheck') {
+    group = 'verification'
+    description = 'Require both dedicated tests, the local suite and all supported hosted decisions. Uses credits.'
+    if (full) {
+        dependsOn ':core:liveMatrixCheck'
+    } else {
+        doFirst { throw new GradleException('Use the full task name: fullReleaseCheck') }
+    }
+}
+
+if (full) {
+    if (!System.getenv('HEXAMON_API_KEY')?.trim()) {
+        throw new GradleException('fullReleaseCheck requires HEXAMON_API_KEY. Use releaseCheck for local checks.')
+    }
+    // A failed local check must prevent paid requests even with --continue.
+    gradle.projectsEvaluated {
+        project(':core').tasks.named('liveMatrixCheck').configure { dependsOn ':releaseCheck' }
+    }
+}
+
+tasks.register('releaseCheck') {
+    group = 'verification'
+    description = 'Build both releases and run the protocol and in-game tests on both loaders.'
+    dependsOn ':core:test', ':common:test', 'stageRelease', 'fabricE2e', 'neoForgeE2e'
+    dependsOn rootProject.subprojects.collectMany { p -> [p.path + ':spotlessCheck', p.path + ':detekt'] }
+    doLast {
+        logger.lifecycle('Release checks passed on Fabric and NeoForge. See build/reports/e2e for results.')
+    }
+}
+
+// Standard development runs are unchanged unless one of these exact tasks was requested.
+tests.each { loader, name ->
+    boolean selected = both || requested.contains(name)
+    tasks.register(name) {
+        group = 'verification'
+        description = "Run the isolated Minecraft trainer and battle suite on $loader."
+        if (selected) dependsOn ":${loader}:runClient"
+        else doFirst { throw new GradleException("Run the full task name: $name") }
+    }
+}
+
+gradle.projectsEvaluated {
+    tests.each { loader, name ->
+        if (!both && !requested.contains(name)) return
+        def platform = project(":${loader}")
+        def runId = UUID.randomUUID().toString()
+        def relative = "build/e2e/$runId"
+        def game = platform.file(relative)
+        def report = layout.buildDirectory.dir("reports/e2e/$loader").get().asFile
+        def client = platform.extensions.getByName('loom').runs.getByName('client')
+        client.runDir(relative)
+        client.vmArg('-Xmx6G')
+        client.property('hexamon.testDir', game.absolutePath)
+        client.property('hexamon.testRun', runId)
+        client.programArgs('--width', '1440', '--height', '900')
+
+        def compileTests = platform.tasks.register('compileGameTests', JavaCompile) {
+            source(new File(testRoot, 'src/client/java'), new File(testRoot, "src/$loader/java"))
+            classpath = platform.sourceSets.main.compileClasspath
+            destinationDirectory.set(platform.layout.buildDirectory.dir('classes/gameTests'))
+            options.encoding = 'UTF-8'
+            options.release.set(21)
+        }
+        def testMod = platform.tasks.register('gameTestMod', Jar) {
+            from(compileTests.flatMap { it.destinationDirectory })
+            from(new File(testRoot, "src/$loader/resources"))
+            destinationDirectory.set(new File(game, 'mods'))
+            archiveFileName.set('hexamon-e2e.jar')
+        }
+        if (loader == 'neoforge') configureNeoForge(platform, game)
+        BattleFixture fixture = null
+        boolean passed = false
+        def finish = platform.tasks.register('collectGameResults') {
+            doLast {
+                fixture?.close()
+                project.sync {
+                    from(game) {
+                        include 'screenshots/*.png', 'logs/latest.log', 'requests.log', 'steps.txt', 'success.txt'
+                    }
+                    into(report)
+                }
+                logger.lifecycle("Game test report: $report")
+                // Discard only this invocation's disposable world, never an existing instance.
+                def expected = new File(platform.projectDir.canonicalFile, "build/e2e/$runId")
+                if (passed && game.canonicalFile == expected && !project.hasProperty('keepTestWorlds')) {
+                    project.delete(game)
+                }
+            }
+        }
+        platform.tasks.named('runClient').configure { runner ->
+            dependsOn(testMod)
+            if (loader == 'neoforge') mustRunAfter(':fabric:runClient')
+            timeout.set(Duration.ofMinutes(8))
+            finalizedBy(finish)
+            doFirst {
+                if (client.runDir != relative || new File(game, 'saves').exists() ||
+                        new File(game, 'config').exists() || new File(game, 'success.txt').exists()) {
+                    throw new GradleException('Refusing to run in an existing game directory')
+                }
+                new File(game, 'options.txt').bytes = new File(testRoot, 'options.txt').bytes
+                fixture = new BattleFixture(new File(testRoot, 'catalog.json'), game)
+                fixture.checkCatalog()
+                runner.environment('HEXAMON_ORIGIN', fixture.origin)
+                runner.environment('HEXAMON_API_KEY', BattleFixture.KEY)
+                logger.lifecycle("Testing $loader in $game")
+            }
+            doLast {
+                def stamp = new File(game, 'success.txt')
+                if (!stamp.isFile() || stamp.getText('UTF-8').trim() != runId) {
+                    def steps = new File(game, 'steps.txt')
+                    def last = steps.isFile() ? steps.readLines('UTF-8').last() : 'No steps completed'
+                    throw new GradleException("$loader exited without passing all game tests. $last. See $report")
+                }
+                fixture.verify()
+                passed = true
+                logger.lifecycle("$loader passed: ${new File(game, 'steps.txt').readLines('UTF-8').size()} game steps")
+            }
+        }
+    }
+}
+
+// Use normal NeoForge bootstrap with the release JAR so Cobblemon's access transformers
+// run before NPC classes are loaded by any development class loader.
+def configureNeoForge(Project neo, File game) {
+    neo.extensions.getByName('loom').settingsPostEdit.add({ cfg ->
+        if (cfg.environment != 'client') return
+        cfg.mainClass = 'net.fabricmc.devlaunchinjector.Main'
+        cfg.environmentVariables.remove('MOD_CLASSES')
+        cfg.vmArgs.removeAll { arg ->
+            arg.startsWith('-Darchitectury.') || arg.startsWith('-Djdk.attach.allowAttachSelf=') ||
+                (arg.startsWith('-javaagent:') && arg.contains('architectury-transformer'))
+        }
+    } as java.util.function.Consumer)
+    def cobble = neo.configurations.modImplementation.dependencies.find { it.group == 'com.cobblemon' }
+    def productionCobble = neo.configurations.detachedConfiguration(cobble.copy())
+    productionCobble.transitive = false
+    def installed = neo.tasks.register('installGameTestMods', Copy) {
+        from(neo.tasks.named('remapJar').flatMap { it.archiveFile })
+        from(productionCobble)
+        into(new File(game, 'mods'))
+    }
+    neo.tasks.named('runClient').configure { runner ->
+        dependsOn(installed)
+        def outputs = [neo, project(':core'), project(':common')].collect { it.layout.buildDirectory.get().asFile.toPath() }
+        def libraries = runner.classpath.files.findAll { file ->
+            !outputs.any { file.toPath().startsWith(it) } &&
+                !file.name.startsWith('architectury-transformer-') &&
+                !file.absolutePath.replace('\\','/').contains('/com/cobblemon/neoforge-')
+        }
+        runner.setClasspath(neo.files(libraries))
+    }
+}

@@ -1,0 +1,11 @@
+version:3955
+onboardAccessibility:false
+soundCategory_master:0.0
+pauseOnLostFocus:false
+guiScale:3
+maxFps:60
+renderDistance:5
+simulationDistance:5
+tutorialStep:none
+enableVsync:false
+fullscreen:false

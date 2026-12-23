@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "Give Cobblemon trainers a Hexamon battle AI. Manage trainers with server commands or the optional in-game editor. Hexamon API key required for AI battles.",
+  "icon": "hexamon.png",
+  "contact": {
+    "homepage": "https://hexamon.app/"
+  },
+  "authors": [
+    "BisocM"
+  ],
+  "license": "MIT-0",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      {
+        "adapter": "kotlin",
+        "value": "app.hexamon.cobblemon.fabric.HexamonCobblemonFabric"
+      }
+    ],
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "app.hexamon.cobblemon.fabric.HexamonCobblemonFabricClient"
+      }
+    ]
+  },
+  "mixins": [
+    "mixins.hexamon_cobblemon-common.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": "*",
+    "fabric-language-kotlin": ">=${fabric_kotlin_version}",
+    "cobblemon": ">=1.8.4",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}"
+  },
+  "suggests": {
+    "fabric-permissions-api-v0": "*"
+  }
+}

@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT-0"
+
+[[mods]]
+modId="hexamon_e2e"
+version="1.0.0"
+displayName="Hexamon integration tests"
+description="Exercises Hexamon in an isolated single-player world."
+
+[[dependencies.hexamon_e2e]]
+modId="hexamon_cobblemon"
+type="required"
+ordering="AFTER"
+side="CLIENT"

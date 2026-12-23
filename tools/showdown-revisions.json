@@ -1,0 +1,47 @@
+[
+  {
+    "revision": "75b873fd929db7ebf13288ba446ed5acde2c80d4",
+    "sha256": "67d71c089740054a3936ff16da3cf421df5698cc63cfbcde7f71edd451a3ac5a",
+    "formats": [
+      "gen9vgc2025regi",
+      "gen9vgc2024regg",
+      "gen9championsvgc2026regmb",
+      "gen9championsvgc2026regmc",
+      "gen8vgc2022",
+      "gen8vgc2020",
+      "gen7vgc2019",
+      "gen7vgc2018",
+      "gen6vgc2016",
+      "gen6vgc2015",
+      "gen5vgc2013"
+    ]
+  },
+  {
+    "revision": "9e03ca09633b5348007b3f82ac44fc7fb303efb1",
+    "sha256": "b4bb323e26e3fa5c874f871597903785ff323859215f351ab9fdd89fd7d77657",
+    "formats": [
+      "gen9championsvgc2026regma"
+    ]
+  },
+  {
+    "revision": "59318c3f960030396d38537c3a935e0a1ec0933c",
+    "sha256": "d2614d73e90a9c93105fac1c28d5aa8d154653726c334165cd1d9f33611025e1",
+    "formats": [
+      "gen9vgc2025regj"
+    ]
+  },
+  {
+    "revision": "e7268718c98ae020a1ed25772d56c7a41c76e8c5",
+    "sha256": "608cc1056a34c550ee58b8942a486e0af33220e21bc4892594898a36d889d24f",
+    "formats": [
+      "gen9vgc2024regh"
+    ]
+  },
+  {
+    "revision": "7116f170259e8d940502ed089de50814850f511c",
+    "sha256": "e7d2f8faeb2138419bf7811dfa98e5ea290668e96f5ae3b2643ad440c746adeb",
+    "formats": [
+      "gen9vgc2024regf"
+    ]
+  }
+]

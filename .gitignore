@@ -1,0 +1,59 @@
+# Gradle and Kotlin (all modules)
+.gradle/
+.kotlin/
+build/
+out/
+gradle-app.setting
+*.class
+*.hprof
+
+# Local builds and exports
+*.jar
+!/gradle/wrapper/gradle-wrapper.jar
+*.zip
+
+# Minecraft development instances
+run/
+runs/
+.fabric/
+logs/
+crash-reports/
+showdown/
+*.log
+*.log.gz
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+local.properties
+*.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+**/config/hexamon_cobblemon.json
+**/config/hexamon_cobblemon.json.*
+eula.txt
+
+# Editors
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# Rule generation
+node_modules/
+__pycache__/
+.venv/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini

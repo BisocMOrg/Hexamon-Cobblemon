@@ -1,0 +1,222 @@
+import java.nio.file.Files
+import java.time.Duration
+
+// These test mods and run settings are enabled only for explicit dedicated tests.
+def tests = [fabric: 'fabricDedicated', neoforge: 'neoForgeDedicated']
+def requested = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+def suppliedEula = providers.gradleProperty('dedicatedEulaFile').orNull
+if (!suppliedEula && file('e2e/eula.txt').isFile()) suppliedEula = file('e2e/eula.txt').absolutePath
+if (requested.contains('fullReleaseCheck') && !suppliedEula) {
+    throw new GradleException('fullReleaseCheck requires an accepted Minecraft EULA file. See e2e/README.md.')
+}
+def selected = { loader ->
+    requested.contains(tests[loader]) || requested.contains('dedicatedCheck') ||
+        requested.contains('fullReleaseCheck') ||
+        (requested.contains('releaseCheck') && (loader == 'neoforge' || suppliedEula))
+}
+def testRoot = file('e2e')
+
+tasks.register('dedicatedCheck') {
+    group = 'verification'
+    description = 'Run the isolated console command tests on Fabric and NeoForge dedicated servers.'
+    dependsOn tests.values()
+}
+tasks.named('releaseCheck').configure {
+    dependsOn(suppliedEula ? 'dedicatedCheck' : 'neoForgeDedicated')
+    if (!suppliedEula) {
+        doLast {
+            logger.lifecycle('Fabric dedicated check skipped. Supply an accepted Minecraft EULA file ' +
+                'using -PdedicatedEulaFile=/path/to/eula.txt to include it.')
+        }
+    }
+}
+tests.each { loader, name ->
+    tasks.register(name) {
+        group = 'verification'
+        description = "Start and stop a standalone $loader test server on loopback."
+        if (selected(loader)) dependsOn ":$loader:runServer"
+        else doFirst { throw new GradleException("Run the full task name: $name") }
+    }
+}
+
+gradle.projectsEvaluated {
+    tests.each { loader, name ->
+        if (!selected(loader)) return
+        def platform = project(":$loader")
+        def sources = new File(testRoot, loader == 'fabric' ? 'src/dedicatedFabric' : 'src/dedicatedNeoForge')
+        def runId = UUID.randomUUID().toString()
+        def relative = "build/dedicated/$runId"
+        def game = platform.file(relative)
+        def report = layout.buildDirectory.dir("reports/e2e/$loader-dedicated").get().asFile
+        def server = platform.extensions.getByName('loom').runs.getByName('server')
+        server.runDir(relative)
+        server.vmArgs('-Xmx4G', '-Djava.awt.headless=true')
+        server.property('hexamon.dedicatedDir', game.absolutePath)
+        server.property('hexamon.dedicatedRun', runId)
+
+        def compiled = platform.tasks.register('compileDedicatedTests', JavaCompile) {
+            source(new File(testRoot, 'src/dedicated/java'), new File(sources, 'java'))
+            classpath = platform.sourceSets.main.compileClasspath
+            destinationDirectory.set(platform.layout.buildDirectory.dir('classes/dedicatedTests'))
+            options.encoding = 'UTF-8'
+            options.release.set(21)
+        }
+        def testMod = platform.tasks.register('dedicatedTestMod', Jar) {
+            from(compiled.flatMap { it.destinationDirectory })
+            from(new File(sources, 'resources'))
+            destinationDirectory.set(new File(game, 'mods'))
+            archiveFileName.set('hexamon-dedicated-test.jar')
+        }
+        if (loader == 'neoforge') configureDedicatedNeoForge(platform, game)
+
+        def fixture
+        boolean passed = false
+        def finish = platform.tasks.register('collectDedicatedResults') {
+            doLast {
+                if (fixture == null) return
+                fixture.close()
+                project.sync {
+                    from(game) { include 'logs/latest.log', 'console.log', 'requests.log', 'success.txt' }
+                    into(report)
+                }
+                logger.lifecycle("Dedicated server report: $report")
+                if (passed && game.canonicalFile == new File(platform.projectDir.canonicalFile, relative) &&
+                        !project.hasProperty('keepTestWorlds')) {
+                    project.delete(game)
+                }
+            }
+        }
+        platform.tasks.named('runServer').configure { runner ->
+            dependsOn(testMod)
+            if (loader == 'fabric') {
+                // Loom filters ICU from the development server as a client library. Cobblemon's
+                // distributed Fabric JAR embeds this exact copy for its Showdown runtime.
+                def icu = platform.dependencies.create('com.ibm.icu:icu4j:71.1')
+                runner.classpath(platform.configurations.detachedConfiguration(icu))
+            }
+            mustRunAfter(':fabric:runClient', ':neoforge:runClient')
+            if (loader == 'neoforge') mustRunAfter(':fabric:runServer')
+            timeout.set(Duration.ofMinutes(5))
+            finalizedBy(finish)
+            doFirst {
+                if (loader == 'fabric' && !suppliedEula) {
+                    throw new GradleException('Minecraft requires an accepted EULA for this dedicated run. ' +
+                        'Review https://aka.ms/MinecraftEULA and supply your own previously accepted file with ' +
+                        '-PdedicatedEulaFile=/path/to/eula.txt. The test never accepts the agreement for you.')
+                }
+                if (server.runDir != relative || game.canonicalFile != new File(platform.projectDir.canonicalFile, relative) ||
+                        game.listFiles().any { it.name != 'mods' }) {
+                    throw new GradleException('Refusing to use an existing or redirected server directory')
+                }
+                prepareDedicatedServer(game, loader == 'fabric' ? suppliedEula : null)
+                fixture = rootProject.ext.createHexamonTestFixture.call(game)
+                fixture.checkCatalog()
+                runner.environment('HEXAMON_ORIGIN', fixture.origin)
+                runner.environment('HEXAMON_API_KEY', '')
+                logger.lifecycle("Testing $loader dedicated console in $game")
+            }
+            doLast {
+                def stamp = new File(game, 'success.txt')
+                if (!stamp.isFile() || stamp.getText('UTF-8') != runId) {
+                    def eula = new File(game, 'eula.txt')
+                    if (eula.isFile() && !suppliedEula) {
+                        throw new GradleException("Minecraft requires an accepted EULA. See https://aka.ms/MinecraftEULA. " +
+                            "If you have accepted it, provide your own file with -PdedicatedEulaFile=/path/to/eula.txt. " +
+                            "No agreement is created by these tests. See $report.")
+                    }
+                    throw new GradleException("$loader dedicated test did not finish successfully. See $report.")
+                }
+                def requests = new File(game, 'requests.log').readLines('UTF-8')
+                if (!requests.contains('GET /v1/formats 200') ||
+                        requests.any { it != 'GET /v1/models 200' && it != 'GET /v1/formats 200' }) {
+                    throw new GradleException("Unexpected dedicated catalog requests. See $report.")
+                }
+                passed = true
+                logger.lifecycle("$loader dedicated console and shutdown checks passed")
+            }
+        }
+    }
+}
+
+private void prepareDedicatedServer(File game, String suppliedEula) {
+    if (suppliedEula != null) {
+        // Only an explicitly supplied, already accepted file may be used. Never edit the source.
+        def source = file(suppliedEula)
+        def properties = new Properties()
+        source.withInputStream { properties.load(it) }
+        if (!'true'.equalsIgnoreCase(properties.getProperty('eula'))) {
+            throw new GradleException('The provided Minecraft EULA file does not indicate acceptance.')
+        }
+        Files.copy(source.toPath(), new File(game, 'eula.txt').toPath())
+    }
+    new File(game, 'server.properties').setText('''server-ip=127.0.0.1
+server-port=0
+level-name=hexamon-test
+level-type=minecraft:flat
+generator-settings={"layers":[{"height":1,"block":"minecraft:bedrock"},{"height":3,"block":"minecraft:grass_block"}],"biome":"minecraft:plains"}
+level-seed=512
+generate-structures=false
+difficulty=peaceful
+view-distance=2
+simulation-distance=3
+enable-query=false
+enable-rcon=false
+enable-status=false
+online-mode=false
+enforce-secure-profile=false
+white-list=true
+enforce-whitelist=true
+max-players=1
+''', 'UTF-8')
+}
+
+// Use the installed mod and Cobblemon JARs on NeoForge so access transformers run before NPC loading.
+private void configureDedicatedNeoForge(Project neo, File game) {
+    // NeoForge also builds its module layer from a legacy classpath file. Use an isolated
+    // copy without the development transformer that visits client-only payload handlers.
+    def config = neo.layout.buildDirectory.dir("dedicated-launch/${game.name}").get().asFile
+    def prepare = neo.tasks.register('prepareDedicatedLaunch') {
+        dependsOn neo.tasks.named('configureLaunch')
+        doLast {
+            config.mkdirs()
+            def loom = neo.file('.gradle/loom-cache')
+            def legacy = new File(config, 'classpath.txt')
+            def paths = new File(loom, 'forge_minecraft_classpath.txt').readLines('UTF-8')
+            legacy.setText(paths.findAll { !new File(it).name.startsWith('unprotect-') }.join('\n') + '\n', 'UTF-8')
+            def launch = new File(loom, 'launch.cfg').readLines('UTF-8').collect { line ->
+                line.trim().startsWith('legacyClassPath.file=') ? "\tlegacyClassPath.file=$legacy" : line
+            }
+            new File(config, 'launch.cfg').setText(launch.join('\n') + '\n', 'UTF-8')
+        }
+    }
+    neo.extensions.getByName('loom').settingsPostEdit.add({ cfg ->
+        if (cfg.environment != 'server') return
+        cfg.mainClass = 'net.fabricmc.devlaunchinjector.Main'
+        cfg.environmentVariables.remove('MOD_CLASSES')
+        cfg.vmArgs.removeAll { arg ->
+            arg.startsWith('-Darchitectury.') || arg.startsWith('-Djdk.attach.allowAttachSelf=') ||
+                arg.startsWith('-Dfabric.dli.config=') ||
+                (arg.startsWith('-javaagent:') && arg.contains('architectury-transformer'))
+        }
+        cfg.vmArgs.add("-Dfabric.dli.config=../../dedicated-launch/${game.name}/launch.cfg".toString())
+    } as java.util.function.Consumer)
+    def cobble = neo.configurations.modImplementation.dependencies.find { it.group == 'com.cobblemon' }
+    def production = neo.configurations.detachedConfiguration(cobble.copy())
+    production.transitive = false
+    def install = neo.tasks.register('installDedicatedTestMods', Copy) {
+        from(neo.tasks.named('remapJar').flatMap { it.archiveFile })
+        from(production)
+        into(new File(game, 'mods'))
+    }
+    neo.tasks.named('runServer').configure { runner ->
+        dependsOn(install, prepare)
+        def outputs = [neo, project(':core'), project(':common')].collect { it.layout.buildDirectory.get().asFile.toPath() }
+        def libraries = runner.classpath.files.findAll { file ->
+            !outputs.any { file.toPath().startsWith(it) } &&
+                !file.name.startsWith('architectury-transformer-') &&
+                !file.name.startsWith('unprotect-') &&
+                !file.absolutePath.replace('\\','/').contains('/com/cobblemon/neoforge-')
+        }
+        runner.setClasspath(neo.files(libraries))
+    }
+}
